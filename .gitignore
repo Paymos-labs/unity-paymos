@@ -1,0 +1,7 @@
+# Build artifacts from standalone dotnet test harness
+Tests/Standalone~/bin/
+Tests/Standalone~/obj/
+*.user
+*.suo
+*.DS_Store
+Thumbs.db

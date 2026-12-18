@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run standalone conformance tests (C# 9.0, TreatWarningsAsErrors)
+        run: dotnet test Tests/Standalone~/Paymos.Unity.Tests.csproj --configuration Release --verbosity normal
+
+      - name: Validate OpenUPM package.json and Unity .meta pairing
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+
+          root = pathlib.Path('.')
+          manifest_path = root / 'package.json'
+          manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+
+          required_fields = [
+              'name', 'version', 'displayName', 'description', 'unity',
+              'license', 'documentationUrl', 'changelogUrl', 'licensesUrl',
+              'author', 'repository', 'keywords'
+          ]
+          missing = [k for k in required_fields if k not in manifest or not manifest[k]]
+          if missing:
+              sys.exit(f'Missing required package.json fields: {missing}')
+
+          if not re.match(r'^[a-z0-9]+(\.[a-z0-9-]+)+$', manifest['name']):
+              sys.exit(f'Invalid UPM reverse-DNS name: {manifest["name"]}')
+          if not re.match(r'^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$', manifest['version']):
+              sys.exit(f'Invalid SemVer version: {manifest["version"]}')
+          if manifest.get('dependencies'):
+              sys.exit('Package must maintain zero runtime UPM dependencies')
+
+          def is_unity_ignored(path: pathlib.Path) -> bool:
+              for part in path.parts:
+                  if part.startswith('.') or part.endswith('~'):
+                      return True
+              return False
+
+          guids = {}
+          errors = []
+          for item in sorted(root.rglob('*')):
+              rel = item.relative_to(root)
+              if is_unity_ignored(rel):
+                  continue
+              if item.name.endswith('.meta'):
+                  target = item.with_name(item.name[:-5])
+                  if not target.exists():
+                      errors.append(f'Orphan .meta file: {rel}')
+                      continue
+                  content = item.read_text(encoding='utf-8')
+                  if 'fileFormatVersion: 2' not in content:
+                      errors.append(f'Missing fileFormatVersion: 2 in {rel}')
+                  m = re.search(r'^guid:\s*([0-9a-f]{32})\s*$', content, re.M)
+                  if not m:
+                      errors.append(f'Missing or invalid 32-lower-hex guid in {rel}')
+                  else:
+                      g = m.group(1)
+                      if g in guids:
+                          errors.append(f'Duplicate guid {g} in {rel} and {guids[g]}')
+                      guids[g] = str(rel)
+                  if target.is_dir() and 'folderAsset: yes' not in content:
+                      errors.append(f'Directory meta missing folderAsset: yes: {rel}')
+              else:
+                  meta = item.with_name(item.name + '.meta')
+                  if not meta.exists():
+                      errors.append(f'Missing .meta file for: {rel}')
+                  if item.suffix == '.asmdef':
+                      asm = json.loads(item.read_text(encoding='utf-8'))
+                      rel_posix = rel.as_posix()
+                      if rel_posix.startswith('Tests/Runtime/') and not asm.get('includePlatforms'):
+                          bad_refs = [r for r in asm.get('references', []) if str(r).startswith('UnityEditor.')]
+                          if bad_refs:
+                              errors.append(f'Runtime test asmdef {rel_posix} must not reference Editor assemblies when includePlatforms is empty: {bad_refs}')
+
+          if errors:
+              for e in errors:
+                  print('ERROR:', e)
+              sys.exit(1)
+
+          print(f'OpenUPM manifest and {len(guids)} Unity .meta files validated cleanly.')
+          PY

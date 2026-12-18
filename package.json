@@ -1,0 +1,29 @@
+{
+  "name": "io.paymos.unity",
+  "version": "1.0.0",
+  "displayName": "Paymos Crypto Payments",
+  "description": "Zero-dependency Paymos Crypto Payments SDK for Unity Dedicated Servers and Editor sandbox workflows. Supports 4 stablecoins (USDT, USDC, USD1, DAI) and gold-backed XAUT across 13 mainnet deposit networks, HMAC-SHA256 request signing, and fail-closed webhook verification.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "documentationUrl": "https://paymos.io/docs/server-sdks",
+  "changelogUrl": "https://github.com/Paymos-labs/unity-paymos/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Paymos-labs/unity-paymos/blob/main/LICENSE.md",
+  "author": {
+    "name": "Paymos Labs",
+    "email": "support@paymos.io",
+    "url": "https://paymos.io"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Paymos-labs/unity-paymos.git"
+  },
+  "keywords": [
+    "paymos",
+    "crypto",
+    "payments",
+    "stablecoin",
+    "usdt",
+    "usdc",
+    "webhooks"
+  ]
+}
